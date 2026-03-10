@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # 1. VERİTABANI (PostgreSQL)
+  postgres:
+    image: postgres:16-alpine
+    container_name: wealthpulse-db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: wealthpulse_db
+    ports:
+      - "5435:5432"
+    volumes:
+      - wealthpulse_pg_data_v2:/var/lib/postgresql/data
+    networks:
+      - banking-network
+    # YENİ EKLENDİ: Docker'a Postgres'in hazır olduğunu anlama yöntemi verdik
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d wealthpulse_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. MESAJ KUYRUĞU (RabbitMQ)
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: wealthpulse-mq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    networks:
+      - banking-network
+
+  # 3. ÖNBELLEK (Redis)
+  redis:
+    image: redis:alpine
+    container_name: wealthpulse-cache
+    ports:
+      - "6379:6379"
+    networks:
+      - banking-network
+
+  # 4. YENİ BACKEND'İMİZ
+  voice-backend:
+    build: .
+    container_name: wealthpulse-backend
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    environment:
+      # PostgreSQL
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/wealthpulse_db
+      - SPRING_DATASOURCE_USERNAME=admin
+      - SPRING_DATASOURCE_PASSWORD=password123
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver
+      # Redis
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      # RabbitMQ
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+    restart: on-failure
+    networks:
+      - banking-network
+
+# 5. AĞ VE DİSK AYARLARI
+networks:
+  banking-network:
+    driver: bridge
+
+volumes:
+  wealthpulse_pg_data_v2:

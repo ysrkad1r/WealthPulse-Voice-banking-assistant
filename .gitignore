@@ -1,0 +1,13 @@
+# Yapay Zeka Modelleri
+*.pt
+*.bin
+models/
+whisper-large-v3.pt
+
+# Python Sanal Ortamı ve Çöpler
+venv/
+__pycache__/
+.env
+
+# Geçici Ses Kayıtları
+*.wav
